@@ -104,9 +104,9 @@ func TestChannelTestOpenAIChatCompatibility(t *testing.T) {
 			encoded := convertChatCompatibilityRequest(t, request, tt.channelType, map[string]string{tt.model: tt.upstream})
 			want := map[string]any{
 				"model":      tt.upstream,
-				"messages":   []dto.Message{{Role: "user", Content: "hi"}},
+				"messages":   []dto.Message{{Role: "user", Content: channelTestPrompt}},
 				"stream":     tt.stream,
-				tt.wantLimit: 16,
+				tt.wantLimit: channelTestMaxTokens,
 			}
 			if tt.stream {
 				want["stream_options"] = map[string]any{"include_usage": true}

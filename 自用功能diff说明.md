@@ -130,3 +130,4 @@
 - 查看渠道密钥继续仅校验 Root 权限，不再要求 Passkey/2FA。
 - 继续移除官方 Docker Hub / Electron / 多平台 Release 工作流。
 - 同步官方 Claude 输出后不再换渠道重试、Redis 限流 499、Gemini 流式 `finish_reason`、插件渠道路由开关、OpenAI Responses 转 Anthropic Messages、以及 `pluginkit` 拆分等更新。
+- 官方新增的 OpenAI Chat 兼容性测试改为断言 Vite 测试提示词与 `max tokens 1024`。
