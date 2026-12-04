@@ -123,3 +123,10 @@
 ## v1.0.17
 
 - 修复合并官方代码后渠道测试响应聚合仍调用已移除的 `gjson`，导致 Docker 镜像 `go build` 失败。改为使用官方 `ojson`。
+
+## v1.0.18
+
+- 合并官方最新代码（至 `#8550` / `v1.0.0-rc.52`），保留渠道测试 Vite 版本校验、测试详情展示、渠道复制、使用日志渠道操作与费用档位着色等自用功能。
+- 查看渠道密钥继续仅校验 Root 权限，不再要求 Passkey/2FA。
+- 继续移除官方 Docker Hub / Electron / 多平台 Release 工作流。
+- 同步官方 Claude 输出后不再换渠道重试、Redis 限流 499、Gemini 流式 `finish_reason`、插件渠道路由开关、OpenAI Responses 转 Anthropic Messages、以及 `pluginkit` 拆分等更新。
