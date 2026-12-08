@@ -1,6 +1,6 @@
 # Legacy → expression conversion
 
-Source: `model.PreviewModelPricingConversion` / `model.ConvertAllLegacyPricing`.
+Source: `model.PreviewModelPricingConversion` (`POST /api/option/model_pricing/convert`). There is no convert-all endpoint.
 
 Input USD/1M:
 
@@ -25,7 +25,7 @@ Omit a same-price input category (fold into `p`):
 Keep explicit zeros. Cache write:
 
 - Name contains `claude`: emit `cc` and `cc1h` (`cc1h` uses `CreateCacheRatio * 6 / 3.75`)
-- Other names: emit `cc` only if `CreateCacheRatio` is configured
+- Other names: emit `cc` only if `CreateCacheRatio` is configured; names containing `gpt` also emit `cc12h = CreateCacheRatio * 2`
 - No generic 1.25 fallback term
 
 Audio:
@@ -43,4 +43,4 @@ Audio:
 - OpenRouter Claude that derives cache-write usage from upstream cost
 - Conflicting Gemini vs OpenAI audio unit prices
 
-Batch apply uses `expected_version` and does not rewrite skipped models. Old `ModelRatio` / `ModelPrice` / cache fields remain stored.
+Batch conversion (admin UI) saves via `PATCH` with `expected_version` and does not rewrite skipped models. Old `ModelRatio` / `ModelPrice` / cache fields remain stored.

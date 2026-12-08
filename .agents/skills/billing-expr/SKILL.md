@@ -4,7 +4,7 @@ description: >-
   Explains new-api expression pricing (tiered_expr): token variables, fixed
   prices, quota conversion, pre-consume/settle, and how to convert legacy
   per-token/per-request prices. Use when editing billing expressions, model
-  prices, ModelRatio/ModelPrice migration, convert-all, or answering how the
+  prices, ModelRatio/ModelPrice migration, batch conversion, or answering how the
   new price format is written and charged.
 ---
 
@@ -18,7 +18,7 @@ Legacy **per-token** (`ModelRatio` + multipliers) and **per-request** (`ModelPri
 
 Do **not** hand-write expressions from old ratios unless conversion is unsupported.
 
-1. **All convertible models:** System Settings → Models → Pricing. Click **Convert all legacy prices**, confirm. Calls `POST /api/option/model_pricing/convert-all` with `{apply:true}`. Writes only models the converter accepts. Keeps old ratio/price fields so the mode can switch back.
+1. **Many models:** there is no server-side convert-all endpoint. In System Settings → Models → Pricing, filter **Legacy pricing**, optionally select rows, then **Batch convert to expression and save**. It calls `/convert` per model, writes drafts, and saves through the normal confirmed `PATCH`. Old ratio/price fields stay stored so the mode can switch back.
 2. **One model:** Open the model, stay on Per-token / Per-request, **Convert to expression**, review, then save. Preview is `POST /api/option/model_pricing/convert` (`{model_name, pricing}`) and does not write the DB.
 3. **Keep skipped models** on the old format and convert them by hand: task plugins (`u("…")` schema), video, Realtime, some OpenRouter Claude cache-from-cost paths, Gemini/OpenAI audio price conflicts.
 
@@ -43,7 +43,8 @@ Conversion math and omit-rules: [legacy-conversion.md](legacy-conversion.md).
 | `len` | Full input length (tier conditions) |
 | `cr` | Cache read |
 | `cc` | Cache create (5m / generic) |
-| `cc1h` | Claude 1h cache create |
+| `cc1h` | Claude 1h cache create (unpriced → `cc` × 6/3.75) |
+| `cc12h` | OpenAI 12h cache create (unpriced → `cc` × 2) |
 | `img` | Image input |
 | `img_cr` | Image cache read (only if referenced and details exist) |
 | `ai` / `ao` | Audio in / out |
@@ -87,9 +88,14 @@ Pre-consume runs the expression with estimated input (`P`/`Len`) and `C=0`. Sett
 
 ## Persist
 
+No dedicated table: everything lives in the `options` table, one row per key, each value a JSON object keyed by model name (plugin prices keyed `plugin::model`).
+
 - Mode map: `billing_setting.billing_mode` → `"tiered_expr"`
 - Expr map: `billing_setting.billing_expr`
-- Save: `PATCH /api/option/model_pricing` with `expected_version`
+- Plugin expr map: `billing_setting.plugin_billing_expr`
+- Read: `GET /api/option/model_pricing` (`entries[].configured/effective/version`)
+- Save: `PATCH /api/option/model_pricing` with `expected_version` (sha256 of the model's configured values)
+- Conversion results carry read-only `cache_write_mode` (`none`/`standard`/`claude_ttl`/`openai_ttl`); never persisted
 - Built-in catalog expressions: `setting/billing_setting/builtin_billing.go` (real USD/1M, not new legacy ratios)
 
 Do not invent a second price table. Do not cast unbounded floats to `int` for quota; use `common/quota_math.go`.
