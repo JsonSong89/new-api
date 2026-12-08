@@ -574,6 +574,7 @@ export function RatioSettingsCard({
               <TabsContent
                 key={tab}
                 value={tab}
+                keepMounted
                 className={
                   tab === 'models' || tab === 'unset-models'
                     ? 'flex min-h-0 flex-col data-hidden:hidden'

@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { CopyButton } from '@/components/copy-button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import {
   parseTiersFromExpr,
   splitBillingExprAndRequestRules,
@@ -55,6 +56,7 @@ export function PricingConversionDialog(props: {
   currency: PricingCurrency
   onCancel: () => void
   onConfirm: () => void
+  onConfirmAndSave?: () => void
 }) {
   const { t } = useTranslation()
   const before = pricingRow(props.preview.modelName, props.preview.effective)
@@ -113,8 +115,17 @@ export function PricingConversionDialog(props: {
       desc={t(
         'Review the prices and billing expression. Confirming updates the draft; save model pricing to apply it.'
       )}
-      confirmText={t('Apply to draft')}
-      handleConfirm={props.onConfirm}
+      confirmText={
+        props.onConfirmAndSave ? t('Apply and save') : t('Apply to draft')
+      }
+      handleConfirm={props.onConfirmAndSave ?? props.onConfirm}
+      extraActions={
+        props.onConfirmAndSave && (
+          <Button variant='outline' onClick={props.onConfirm}>
+            {t('Apply to draft')}
+          </Button>
+        )
+      }
       className='max-h-[min(90dvh,var(--dialog-available-height))] overflow-y-auto data-[size=default]:max-w-[calc(100%-2rem)] data-[size=default]:sm:max-w-5xl'
     >
       <p className='font-mono text-sm break-all'>{props.preview.modelName}</p>

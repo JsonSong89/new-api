@@ -47,9 +47,14 @@ import {
   useDataTable,
 } from '@/components/data-table'
 import { Button } from '@/components/ui/button'
-import { useModelPricing } from '@/features/model-pricing/api'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import {
+  previewModelPricingConversion,
+  useModelPricing,
+} from '@/features/model-pricing/api'
 import {
   applyPricingDraft,
+  pricingFromDraft,
   PRICING_KEYS,
   pricingOptions,
   pricingRows,
@@ -642,8 +647,19 @@ const ModelRatioVisualEditorComponent = forwardRef<
     )
   }, [])
 
+  const [billingKind, setBillingKind] = useState<
+    'all' | 'legacy' | 'expression'
+  >('all')
+  const visibleModels = useMemo(() => {
+    if (billingKind === 'all') return models
+    const wantExpression = billingKind === 'expression'
+    return models.filter(
+      (model) => (model.billingMode === 'tiered_expr') === wantExpression
+    )
+  }, [models, billingKind])
+
   const { table } = useDataTable({
-    data: models,
+    data: visibleModels,
     columns,
     getRowId: (row) => row.name,
     ensurePageInRange,
@@ -674,6 +690,83 @@ const ModelRatioVisualEditorComponent = forwardRef<
     },
     [draftOptions, onChange]
   )
+
+  // Saving waits for the converted drafts to reach the parent form state.
+  const [batchConverting, setBatchConverting] = useState(false)
+  const [saveAfterBatch, setSaveAfterBatch] = useState(false)
+  useEffect(() => {
+    if (!saveAfterBatch) return
+    setSaveAfterBatch(false)
+    void onSave()
+  }, [saveAfterBatch, onSave])
+
+  const handleBatchConvert = useCallback(async () => {
+    const selected = table
+      .getFilteredSelectedRowModel()
+      .rows.map((row) => row.original)
+    const candidates = selected.length
+      ? selected
+      : table.getFilteredRowModel().rows.map((row) => row.original)
+    const targets = candidates.filter(
+      (model) =>
+        !model.isDraftDeleted &&
+        model.billingMode !== 'tiered_expr' &&
+        !isBasePricingUnset(model.draft ?? model.saved)
+    )
+    if (!targets.length) {
+      toast.info(t('No legacy-priced models to convert'))
+      return
+    }
+    setBatchConverting(true)
+    let options = draftOptions
+    const failed: string[] = []
+    try {
+      for (const model of targets) {
+        const source = model.draft ?? model.saved ?? model
+        const data: ModelRatioData = {
+          ...source,
+          name: model.name,
+          billingMode: source.price ? 'per-request' : 'per-token',
+        }
+        try {
+          const result = await previewModelPricingConversion({
+            model_name: model.name,
+            pricing: pricingFromDraft(data),
+          })
+          if (!result.expression || result.unsupported_reason) {
+            failed.push(model.name)
+            continue
+          }
+          options = applyPricingDraft(options, {
+            ...data,
+            billingMode: 'tiered_expr',
+            billingExpr: result.expression,
+            requestRuleExpr: '',
+          })
+        } catch {
+          failed.push(model.name)
+        }
+      }
+    } finally {
+      setBatchConverting(false)
+    }
+    const convertedCount = targets.length - failed.length
+    if (failed.length) {
+      toast.warning(
+        t('Failed to convert {{count}} models: {{names}}', {
+          count: failed.length,
+          names: failed.join(', '),
+        })
+      )
+    }
+    if (!convertedCount) return
+    for (const [key, value] of Object.entries(options)) onChange(key, value)
+    table.resetRowSelection()
+    toast.success(
+      t('Converted {{count}} models to expressions', { count: convertedCount })
+    )
+    setSaveAfterBatch(true)
+  }, [draftOptions, onChange, t, table])
 
   const handleBatchCopy = useCallback(async () => {
     if (!editData) {
@@ -790,6 +883,45 @@ const ModelRatioVisualEditorComponent = forwardRef<
         className='grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(300px,0.72fr)_minmax(520px,1.28fr)] xl:grid-cols-[minmax(320px,0.68fr)_minmax(640px,1.32fr)]'
       >
         <div className='flex min-h-0 min-w-0 flex-col gap-3'>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <RadioGroup
+              aria-label={t('Billing type')}
+              value={billingKind}
+              onValueChange={(value) => {
+                setBillingKind(value as typeof billingKind)
+                table.setPageIndex(0)
+              }}
+              className='flex w-auto flex-wrap gap-4'
+            >
+              {(
+                [
+                  ['all', t('All')],
+                  ['legacy', t('Legacy pricing')],
+                  ['expression', t('Billing expression')],
+                ] as const
+              ).map(([value, label]) => (
+                <label
+                  key={value}
+                  className='flex cursor-pointer items-center gap-2 text-sm'
+                >
+                  <RadioGroupItem value={value} />
+                  {label}
+                </label>
+              ))}
+            </RadioGroup>
+            {filterMode !== 'unset' && (
+              <Button
+                size='sm'
+                variant='outline'
+                disabled={batchConverting || isSaving}
+                onClick={() => void handleBatchConvert()}
+              >
+                {batchConverting
+                  ? t('Preparing conversion...')
+                  : t('Batch convert to expression and save')}
+              </Button>
+            )}
+          </div>
           <DataTableToolbar
             key={toolbarVersion}
             table={table}

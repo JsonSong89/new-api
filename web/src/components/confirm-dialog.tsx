@@ -43,6 +43,8 @@ type ConfirmDialogProps = {
   isLoading?: boolean
   className?: string
   children?: React.ReactNode
+  /** Extra footer buttons rendered before the confirm button. */
+  extraActions?: React.ReactNode
   finalFocus?: React.ComponentProps<typeof AlertDialogContent>['finalFocus']
 }
 
@@ -60,6 +62,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
     disabled = false,
     handleConfirm,
     finalFocus,
+    extraActions,
     ...actions
   } = props
   return (
@@ -76,6 +79,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
           <AlertDialogCancel disabled={isLoading}>
             {cancelBtnText ?? t('Cancel')}
           </AlertDialogCancel>
+          {extraActions}
           <Button
             variant={destructive ? 'destructive' : 'default'}
             onClick={handleConfirm}

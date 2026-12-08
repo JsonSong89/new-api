@@ -33,6 +33,7 @@ import {
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 
+import { CopyButton } from '@/components/copy-button'
 import { sideDrawerContentClassName } from '@/components/drawer-layout'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -774,7 +775,7 @@ export const ModelPricingEditorPanel = forwardRef<
   }
 
   const applyConversion = () => {
-    if (!conversionPreview) return
+    if (!conversionPreview) return false
     setConversionPreview(null)
     if (
       billingExpr.trim() ||
@@ -785,13 +786,23 @@ export const ModelPricingEditorPanel = forwardRef<
       setConversionReason(
         'Prices changed while preparing the conversion. Try again.'
       )
-      return
+      return false
     }
     setBillingExpr(conversionPreview.expression)
     setWasConverted(true)
     setPricingMode('tiered_expr')
     setEditorReloadToken((token) => token + 1)
+    return true
   }
+
+  // Saving must wait until the converted expression is in editor state, so
+  // commitDraft reads the new draft rather than the legacy prices.
+  const [saveAfterConversion, setSaveAfterConversion] = useState(false)
+  useEffect(() => {
+    if (!saveAfterConversion || pricingMode !== 'tiered_expr') return
+    setSaveAfterConversion(false)
+    void onSave?.()
+  }, [saveAfterConversion, pricingMode, onSave])
 
   useImperativeHandle(
     ref,
@@ -1210,9 +1221,14 @@ export const ModelPricingEditorPanel = forwardRef<
                   {(pricingMode !== 'per-token' || effectivePreview) &&
                     previewRows.map((row) => (
                       <div key={row.key} className='grid gap-1 px-3 py-2.5'>
-                        <span className='text-muted-foreground text-xs'>
-                          {row.label}
-                        </span>
+                        <div className='flex items-center justify-between gap-2'>
+                          <span className='text-muted-foreground text-xs'>
+                            {row.label}
+                          </span>
+                          {row.key === 'expr' && row.value !== t('Empty') && (
+                            <CopyButton value={row.value} />
+                          )}
+                        </div>
                         <span
                           className={cn(
                             'min-w-0 text-sm',
@@ -1257,7 +1273,14 @@ export const ModelPricingEditorPanel = forwardRef<
             setConversionPreview(null)
             setConversionReason('')
           }}
-          onConfirm={applyConversion}
+          onConfirm={() => void applyConversion()}
+          onConfirmAndSave={
+            onSave
+              ? () => {
+                  if (applyConversion()) setSaveAfterConversion(true)
+                }
+              : undefined
+          }
         />
       )}
     </div>

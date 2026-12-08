@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckSquare, RefreshCcw } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -62,8 +62,10 @@ import {
   DEFAULT_ENDPOINT,
   MODELS_DEV_PRESET_ENDPOINT,
   MODELS_DEV_PRESET_ID,
+  OFFICIAL_CHANNEL_BASE_URL,
   OFFICIAL_CHANNEL_ENDPOINT,
   OFFICIAL_CHANNEL_ID,
+  OFFICIAL_CHANNEL_NAME,
   OPENROUTER_CHANNEL_TYPE,
   OPENROUTER_ENDPOINT,
 } from './constants'
@@ -107,7 +109,13 @@ export function UpstreamRatioSync() {
     useState<ModelPricingConfig | null>(null)
   const [channelDialogOpen, setChannelDialogOpen] = useState(false)
   const [conflictDialogOpen, setConflictDialogOpen] = useState(false)
-  const [selectedChannelIds, setSelectedChannelIds] = useState<number[]>([])
+  // The official preset is the common default source; preselect and load it
+  // so administrators do not have to pick it on every visit.
+  const [selectedChannelIds, setSelectedChannelIds] = useState<number[]>([
+    OFFICIAL_CHANNEL_ID,
+  ])
+  const [lastUpstreams, setLastUpstreams] = useState<UpstreamConfig[]>([])
+  const autoLoadedRef = useRef(false)
   const [channelEndpoints, setChannelEndpoints] = useState<
     Record<number, string>
   >({})
@@ -262,13 +270,18 @@ export function UpstreamRatioSync() {
       toast.warning(t('Please select at least one channel'))
       return
     }
-    const upstreams: UpstreamConfig[] = selected.map((channel) => ({
-      id: channel.id,
-      name: channel.name,
-      base_url: channel.base_url,
-      endpoint:
-        channelEndpoints[channel.id] || getDefaultEndpointForChannel(channel),
-    }))
+    await loadUpstreamPrices(
+      selected.map((channel) => ({
+        id: channel.id,
+        name: channel.name,
+        base_url: channel.base_url,
+        endpoint:
+          channelEndpoints[channel.id] || getDefaultEndpointForChannel(channel),
+      }))
+    )
+  }
+  const loadUpstreamPrices = async (upstreams: UpstreamConfig[]) => {
+    setLastUpstreams(upstreams)
     setLoadingBaseline(true)
     setPrices({})
     setDifferences({})
@@ -285,6 +298,19 @@ export function UpstreamRatioSync() {
       setLoadingBaseline(false)
     }
   }
+  useEffect(() => {
+    if (autoLoadedRef.current) return
+    autoLoadedRef.current = true
+    void loadUpstreamPrices([
+      {
+        id: OFFICIAL_CHANNEL_ID,
+        name: OFFICIAL_CHANNEL_NAME,
+        base_url: OFFICIAL_CHANNEL_BASE_URL,
+        endpoint: OFFICIAL_CHANNEL_ENDPOINT,
+      },
+    ])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const handleSelectPrices = useCallback(
     (selected: PricingSourceSelection[]) => {
       setSelections((previous) => {
@@ -411,9 +437,7 @@ export function UpstreamRatioSync() {
             action={
               <Button
                 variant='outline'
-                onClick={() =>
-                  void handleConfirmChannelSelection(selectedChannelIds)
-                }
+                onClick={() => void loadUpstreamPrices(lastUpstreams)}
               >
                 {t('Retry')}
               </Button>
